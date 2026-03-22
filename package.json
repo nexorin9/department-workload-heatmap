@@ -1,0 +1,45 @@
+{
+  "name": "department-workload-heatmap",
+  "version": "1.0.0",
+  "description": "科室工作量晴雨表 - 整合HIS实时数据，AI推断各科室真实工作压力，生成可视化热力图和日报",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node --esm src/cli/index.ts",
+    "start": "node dist/cli/index.js",
+    "cli": "ts-node --esm src/cli/index.ts",
+    "web": "node dist/web/server.js",
+    "lint": "echo 'No lint configured'",
+    "generate-data": "tsx scripts/generate-sample-data.ts"
+  },
+  "keywords": [
+    "hospital",
+    "his",
+    "workload",
+    "heatmap",
+    "department"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "@types/ws": "^8.18.1",
+    "axios": "^1.6.0",
+    "chart.js": "^4.4.0",
+    "cheerio": "^1.0.0",
+    "commander": "^11.1.0",
+    "dotenv": "^16.3.1",
+    "ejs": "^3.1.9",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.1.5",
+    "ws": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/cli-progress": "^3.11.5",
+    "@types/ejs": "^3.1.5",
+    "@types/express": "^4.17.21",
+    "@types/node": "^20.10.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.3.2"
+  }
+}

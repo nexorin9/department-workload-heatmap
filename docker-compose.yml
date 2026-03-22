@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=${PORT:-3000}
+      - HIS_API_ENDPOINT=http://his-mock:3001
+      - DATA_REFRESH_INTERVAL=300000
+      - ALERT_THRESHOLD=0.8
+    depends_on:
+      - his-mock
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  his-mock:
+    image: node:20-alpine
+    working_dir: /app
+    command: >
+      sh -c "
+        npm install -g serve &&
+        echo 'Mock HIS API running on port 3001' &&
+        npx serve -s /dev/null -l 3001 -p"
+    ports:
+      - "3001:3001"
+    restart: unless-stopped

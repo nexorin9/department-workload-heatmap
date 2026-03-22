@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>科室详情 - 科室工作量晴雨表</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: white;
+      text-decoration: none;
+      padding: 8px 16px;
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      margin-bottom: 20px;
+      transition: background 0.2s;
+    }
+
+    .back-link:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .header {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      color: #333;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-info {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .refresh-time {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .refresh-btn {
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.3s;
+    }
+
+    .refresh-btn:hover {
+      background: #5a6fd6;
+    }
+
+    .pressure-gauge-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .section-title {
+      font-size: 18px;
+      color: #333;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    .gauge-container {
+      display: flex;
+      align-items: center;
+      gap: 40px;
+      flex-wrap: wrap;
+    }
+
+    .gauge-circle {
+      width: 140px;
+      height: 140px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: white;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .gauge-circle.low { background: linear-gradient(135deg, #4CAF50, #8bc34a); }
+    .gauge-circle.medium { background: linear-gradient(135deg, #FFC107, #ffeb3b); color: #333; }
+    .gauge-circle.high { background: linear-gradient(135deg, #FF9800, #ffb74d); }
+    .gauge-circle.critical { background: linear-gradient(135deg, #F44336, #e57373); animation: pulse 2s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.85; }
+    }
+
+    .gauge-value {
+      font-size: 36px;
+    }
+
+    .gauge-label {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+      flex: 1;
+    }
+
+    .metric-card {
+      background: #f9f9f9;
+      border-radius: 12px;
+      padding: 16px;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .metric-value {
+      font-size: 24px;
+      font-weight: bold;
+      color: #333;
+    }
+
+    .metric-unit {
+      font-size: 12px;
+      color: #999;
+      margin-left: 4px;
+    }
+
+    .trend-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .chart-container {
+      position: relative;
+      height: 300px;
+    }
+
+    .confidence-legend {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .confidence-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #666;
+    }
+
+    .confidence-line {
+      width: 24px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .confidence-line.actual { background: #667eea; }
+    .confidence-line.prediction { background: #f5576c; }
+    .confidence-line.upper { background: rgba(245, 87, 108, 0.3); }
+    .confidence-line.lower { background: rgba(245, 87, 108, 0.3); }
+
+    .sources-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .sources-chart-container {
+      position: relative;
+      height: 200px;
+    }
+
+    .recommendations-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .recommendations-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .recommendation-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      background: #fff3e0;
+      border-radius: 10px;
+      font-size: 14px;
+      border-left: 4px solid #FF9800;
+    }
+
+    .recommendation-item.critical {
+      background: #ffebee;
+      border-left-color: #F44336;
+    }
+
+    .recommendation-icon {
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .recommendation-text {
+      flex: 1;
+      color: #333;
+      line-height: 1.5;
+    }
+
+    .recommendation-urgency {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .recommendation-urgency.critical {
+      background: #F44336;
+      color: white;
+    }
+
+    .recommendation-urgency.high {
+      background: #FF9800;
+      color: white;
+    }
+
+    .history-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .history-table th,
+    .history-table td {
+      padding: 12px;
+      text-align: center;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .history-table th {
+      background: #f9f9f9;
+      font-size: 12px;
+      color: #666;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+
+    .history-table td {
+      font-size: 14px;
+      color: #333;
+    }
+
+    .history-table tr:hover td {
+      background: #f9f9f9;
+    }
+
+    .history-table .pressure-cell {
+      font-weight: 600;
+    }
+
+    .pressure-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: white;
+    }
+
+    .pressure-badge.low { background: #4CAF50; }
+    .pressure-badge.medium { background: #FFC107; color: #333; }
+    .pressure-badge.high { background: #FF9800; }
+    .pressure-badge.critical { background: #F44336; }
+
+    .loading {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.95);
+      padding: 24px 32px;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      z-index: 2000;
+      text-align: center;
+    }
+
+    .loading.active {
+      display: block;
+    }
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid #f0f0f0;
+      border-top-color: #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error-message {
+      background: #ffebee;
+      color: #c62828;
+      padding: 16px 20px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .error-message.active {
+      display: block;
+    }
+
+    .no-data {
+      text-align: center;
+      padding: 40px;
+      color: #999;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 20px;
+      }
+
+      .gauge-container {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .gauge-circle {
+        width: 100px;
+        height: 100px;
+      }
+
+      .gauge-value {
+        font-size: 28px;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .chart-container {
+        height: 250px;
+      }
+
+      .history-table {
+        font-size: 12px;
+      }
+
+      .history-table th,
+      .history-table td {
+        padding: 8px 6px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Back Link -->
+    <a href="/web" class="back-link">
+      <span>←</span> 返回全院视图
+    </a>
+
+    <!-- Header -->
+    <header class="header">
+      <div class="header-top">
+        <h1 id="deptName">加载中...</h1>
+        <div class="header-info">
+          <span class="refresh-time" id="refreshTime">数据加载中...</span>
+          <button class="refresh-btn" onclick="loadData()">刷新数据</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="error-message" id="errorMessage"></div>
+
+    <!-- Pressure Gauge Section -->
+    <section class="pressure-gauge-section">
+      <h2 class="section-title">实时压力指数</h2>
+      <div class="gauge-container" id="gaugeContainer">
+        <div class="gauge-circle" id="gaugeCircle">
+          <div class="gauge-value" id="gaugeValue">--</div>
+          <div class="gauge-label" id="gaugeLabel">加载中</div>
+        </div>
+        <div class="metrics-grid" id="metricsGrid">
+          <!-- Metrics will be inserted here -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 7-Day Trend Prediction Section -->
+    <section class="trend-section">
+      <h2 class="section-title">7 天预测趋势</h2>
+      <div class="chart-container">
+        <canvas id="trendChart"></canvas>
+      </div>
+      <div class="confidence-legend">
+        <div class="confidence-item">
+          <div class="confidence-line actual"></div>
+          <span>历史数据</span>
+        </div>
+        <div class="confidence-item">
+          <div class="confidence-line prediction"></div>
+          <span>预测值</span>
+        </div>
+        <div class="confidence-item">
+          <div class="confidence-line upper"></div>
+          <span>置信上限</span>
+        </div>
+        <div class="confidence-item">
+          <div class="confidence-line lower"></div>
+          <span>置信下限</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pressure Sources Section -->
+    <section class="sources-section">
+      <h2 class="section-title">压力来源分解</h2>
+      <div class="sources-chart-container">
+        <canvas id="sourcesChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Recommendations Section -->
+    <section class="recommendations-section">
+      <h2 class="section-title">处理建议</h2>
+      <div class="recommendations-list" id="recommendationsList">
+        <!-- Recommendations will be inserted here -->
+      </div>
+    </section>
+
+    <!-- History Data Section -->
+    <section class="history-section">
+      <h2 class="section-title">历史数据（最近 14 天）</h2>
+      <div id="historyContent">
+        <!-- History table will be inserted here -->
+      </div>
+    </section>
+  </div>
+
+  <!-- Loading Indicator -->
+  <div class="loading" id="loading">
+    <div class="loading-spinner"></div>
+    <div>数据加载中...</div>
+  </div>
+
+  <script>
+    // API base URL
+    const API_BASE = '/api';
+
+    // Get department ID from URL
+    function getDepartmentId() {
+      const pathParts = window.location.pathname.split('/');
+      return pathParts[pathParts.length - 1];
+    }
+
+    // Pressure level mapping
+    function getPressureLevel(index) {
+      if (index < 0.4) return 'low';
+      if (index < 0.7) return 'medium';
+      if (index < 1.0) return 'high';
+      return 'critical';
+    }
+
+    function getPressureLevelText(level) {
+      const texts = {
+        low: '正常',
+        medium: '轻度',
+        high: '高度',
+        critical: '危急'
+      };
+      return texts[level] || level;
+    }
+
+    // Format number
+    function formatNumber(num) {
+      return Math.round(num * 100) / 100;
+    }
+
+    // Show/hide loading
+    function showLoading() {
+      document.getElementById('loading').classList.add('active');
+    }
+
+    function hideLoading() {
+      document.getElementById('loading').classList.remove('active');
+    }
+
+    // Show error message
+    function showError(message) {
+      const el = document.getElementById('errorMessage');
+      el.textContent = message;
+      el.classList.add('active');
+      setTimeout(() => el.classList.remove('active'), 5000);
+    }
+
+    // Update refresh time
+    function updateRefreshTime() {
+      const now = new Date();
+      const timeStr = now.toLocaleString('zh-CN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      document.getElementById('refreshTime').textContent = `最后更新: ${timeStr}`;
+    }
+
+    // Render pressure gauge
+    function renderGauge(workload) {
+      const level = getPressureLevel(workload.pressureIndex);
+      const gaugeCircle = document.getElementById('gaugeCircle');
+      const gaugeValue = document.getElementById('gaugeValue');
+      const gaugeLabel = document.getElementById('gaugeLabel');
+
+      gaugeCircle.className = `gauge-circle ${level}`;
+      gaugeValue.textContent = formatNumber(workload.pressureIndex);
+      gaugeLabel.textContent = getPressureLevelText(level);
+
+      // Render metrics
+      const bedOccupancyRate = workload.bedTotal > 0 ? (workload.bedOccupancy / workload.bedTotal * 100) : 0;
+
+      document.getElementById('metricsGrid').innerHTML = `
+        <div class="metric-card">
+          <div class="metric-label">挂号量</div>
+          <div class="metric-value">${workload.registrationCount}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">候诊量</div>
+          <div class="metric-value">${workload.waitingCount}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">入院/出院</div>
+          <div class="metric-value">${workload.admissionCount}/${workload.dischargeCount}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">床位占用</div>
+          <div class="metric-value">${workload.bedOccupancy}<span class="metric-unit">/${workload.bedTotal}</span></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">床位使用率</div>
+          <div class="metric-value">${bedOccupancyRate.toFixed(0)}<span class="metric-unit">%</span></div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">当日手术</div>
+          <div class="metric-value">${workload.operationCount}</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">平均等待时间</div>
+          <div class="metric-value">${workload.avgWaitTime}<span class="metric-unit">分钟</span></div>
+        </div>
+      `;
+    }
+
+    // Render 7-day trend chart with confidence interval
+    function renderTrendChart(trendData) {
+      const ctx = document.getElementById('trendChart');
+      if (!ctx) return;
+
+      if (window.trendChartInstance) {
+        window.trendChartInstance.destroy();
+      }
+
+      // Combine historical and prediction data
+      const allLabels = [];
+      const actualData = [];
+      const predictedData = [];
+      const upperBound = [];
+      const lowerBound = [];
+
+      // Historical data
+      trendData.timestamps.forEach((ts, i) => {
+        const date = new Date(ts);
+        allLabels.push(`${date.getMonth() + 1}/${date.getDate()}`);
+        actualData.push(trendData.pressureIndices[i]);
+        predictedData.push(null);
+        upperBound.push(null);
+        lowerBound.push(null);
+      });
+
+      // Prediction data
+      trendData.predictions.forEach((pred, i) => {
+        // Add a connector point from last actual to first prediction
+        if (i === 0 && actualData.length > 0) {
+          predictedData[predictedData.length - 1] = actualData[actualData.length - 1];
+          upperBound[upperBound.length - 1] = actualData[actualData.length - 1];
+          lowerBound[lowerBound.length - 1] = actualData[actualData.length - 1];
+        }
+
+        const date = new Date(trendData.timestamps[trendData.timestamps.length - 1]);
+        date.setDate(date.getDate() + i + 1);
+        allLabels.push(`${date.getMonth() + 1}/${date.getDate()}`);
+        predictedData.push(pred);
+        upperBound.push(pred + trendData.confidence[i]);
+        lowerBound.push(pred - trendData.confidence[i]);
+      });
+
+      window.trendChartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: allLabels,
+          datasets: [
+            {
+              label: '历史数据',
+              data: actualData,
+              borderColor: '#667eea',
+              backgroundColor: 'rgba(102, 126, 234, 0.1)',
+              fill: false,
+              tension: 0.3,
+              pointRadius: 4,
+              pointHoverRadius: 6
+            },
+            {
+              label: '预测值',
+              data: predictedData,
+              borderColor: '#f5576c',
+              backgroundColor: 'rgba(245, 87, 108, 0.1)',
+              fill: false,
+              tension: 0.3,
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              borderDash: [5, 5]
+            },
+            {
+              label: '置信上限',
+              data: upperBound,
+              borderColor: 'rgba(245, 87, 108, 0.3)',
+              backgroundColor: 'rgba(245, 87, 108, 0.1)',
+              fill: '+1',
+              tension: 0.3,
+              pointRadius: 0,
+              pointHoverRadius: 0
+            },
+            {
+              label: '置信下限',
+              data: lowerBound,
+              borderColor: 'rgba(245, 87, 108, 0.3)',
+              backgroundColor: 'transparent',
+              fill: false,
+              tension: 0.3,
+              pointRadius: 0,
+              pointHoverRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false
+          },
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: (context) => {
+                  if (context.raw === null) return null;
+                  return `${context.dataset.label}: ${context.raw.toFixed(2)}`;
+                }
+              }
+            }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              grid: {
+                color: 'rgba(0, 0, 0, 0.05)'
+              }
+            },
+            x: {
+              grid: {
+                display: false
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Render pressure sources bar chart
+    function renderSourcesChart(report) {
+      const ctx = document.getElementById('sourcesChart');
+      if (!ctx) return;
+
+      if (window.sourcesChartInstance) {
+        window.sourcesChartInstance.destroy();
+      }
+
+      if (!report || !report.pressureSources || report.pressureSources.length === 0) {
+        document.querySelector('.sources-chart-container').innerHTML = `
+          <div class="no-data">当前压力指数正常，无明显异常来源。</div>
+        `;
+        return;
+      }
+
+      const sourceLabels = {
+        patient_surge: '患者激增',
+        bed_shortage: '床位短缺',
+        staff_shortage: '人员不足'
+      };
+
+      const sourceColors = {
+        patient_surge: '#FF9800',
+        bed_shortage: '#F44336',
+        staff_shortage: '#9C27B0'
+      };
+
+      const labels = report.pressureSources.map(s => sourceLabels[s.type] || s.type);
+      const data = report.pressureSources.map(s => (s.severity * 100).toFixed(0));
+      const colors = report.pressureSources.map(s => sourceColors[s.type] || '#999');
+
+      window.sourcesChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '严重程度 (%)',
+            data: data,
+            backgroundColor: colors,
+            borderRadius: 8,
+            maxBarThickness: 60
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              display: false
+            },
+            tooltip: {
+              callbacks: {
+                label: (context) => `严重程度: +${context.raw}%`
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: {
+                color: 'rgba(0, 0, 0, 0.05)'
+              }
+            },
+            y: {
+              grid: {
+                display: false
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // Render recommendations
+    function renderRecommendations(report) {
+      const container = document.getElementById('recommendationsList');
+
+      if (!report || !report.recommendations || report.recommendations.length === 0) {
+        container.innerHTML = `
+          <div class="no-data">当前无需特殊处理建议。</div>
+        `;
+        return;
+      }
+
+      const hasCritical = report.pressureSources.some(s => s.severity >= 0.5);
+
+      container.innerHTML = report.recommendations.map((rec, i) => {
+        const isCritical = i === 0 && hasCritical;
+        return `
+          <div class="recommendation-item ${isCritical ? 'critical' : ''}">
+            <span class="recommendation-icon">${isCritical ? '🚨' : '💡'}</span>
+            <span class="recommendation-text">${rec}</span>
+            ${isCritical ? '<span class="recommendation-urgency critical">立即处理</span>' :
+              (i === 0 ? '<span class="recommendation-urgency high">24h内处理</span>' : '')}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Render history table
+    function renderHistoryTable(history) {
+      const container = document.getElementById('historyContent');
+
+      if (!history || history.length === 0) {
+        container.innerHTML = `<div class="no-data">暂无历史数据。</div>`;
+        return;
+      }
+
+      // Sort by timestamp descending (most recent first)
+      const sortedHistory = [...history].sort((a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      ).slice(0, 14);
+
+      let html = `
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>压力指数</th>
+              <th>等级</th>
+              <th>候诊量</th>
+              <th>床位占用</th>
+              <th>手术量</th>
+            </tr>
+          </thead>
+          <tbody>
+      `;
+
+      sortedHistory.forEach(record => {
+        const level = getPressureLevel(record.pressureIndex);
+        const date = new Date(record.timestamp);
+        const dateStr = `${date.getMonth() + 1}/${date.getDate()}`;
+        const bedRate = record.bedTotal > 0 ? ((record.bedOccupancy / record.bedTotal) * 100).toFixed(0) : 0;
+
+        html += `
+          <tr>
+            <td>${dateStr}</td>
+            <td class="pressure-cell">${formatNumber(record.pressureIndex)}</td>
+            <td><span class="pressure-badge ${level}">${getPressureLevelText(level)}</span></td>
+            <td>${record.waitingCount}</td>
+            <td>${bedRate}%</td>
+            <td>${record.operationCount}</td>
+          </tr>
+        `;
+      });
+
+      html += `
+          </tbody>
+        </table>
+      `;
+
+      container.innerHTML = html;
+    }
+
+    // Load all data for department page
+    async function loadData() {
+      const deptId = getDepartmentId();
+      showLoading();
+
+      try {
+        // Fetch workload details, report, trend, and history in parallel
+        const [workloadRes, reportRes, trendRes] = await Promise.all([
+          fetch(`${API_BASE}/workload/${deptId}`),
+          fetch(`${API_BASE}/report/${deptId}`),
+          fetch(`${API_BASE}/trend/${deptId}?days=7`)
+        ]);
+
+        hideLoading();
+
+        if (!workloadRes.ok) {
+          throw new Error('获取科室数据失败');
+        }
+
+        const workloadData = await workloadRes.json();
+        const reportData = reportRes.ok ? await reportRes.json() : null;
+        const trendData = trendRes.ok ? await trendRes.json() : null;
+
+        const workload = workloadData.data;
+        const history = workloadData.history || [];
+        const report = reportData?.data;
+        const trend = trendData?.data;
+
+        // Update page title and header
+        document.getElementById('deptName').textContent = workload.departmentName;
+        document.title = `${workload.departmentName} - 科室工作量晴雨表`;
+
+        // Render components
+        updateRefreshTime();
+        renderGauge(workload);
+
+        if (trend) {
+          renderTrendChart(trend);
+        } else {
+          document.querySelector('.trend-section').innerHTML = `
+            <h2 class="section-title">7 天预测趋势</h2>
+            <div class="no-data">暂无预测数据（需要至少 7 天历史数据）</div>
+          `;
+        }
+
+        renderSourcesChart(report);
+        renderRecommendations(report);
+        renderHistoryTable(history);
+
+      } catch (error) {
+        hideLoading();
+        showError(error.message);
+        console.error('Load data error:', error);
+      }
+    }
+
+    // Initial load
+    loadData();
+
+    // Auto refresh every 5 minutes
+    setInterval(loadData, 5 * 60 * 1000);
+  </script>
+</body>
+</html>

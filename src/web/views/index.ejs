@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>科室工作量晴雨表</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .header {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      color: #333;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header h1::before {
+      content: '🏥';
+      font-size: 32px;
+    }
+
+    .header-info {
+      display: flex;
+      gap: 24px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .refresh-time {
+      color: #666;
+      font-size: 14px;
+    }
+
+    .refresh-btn {
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.3s;
+    }
+
+    .refresh-btn:hover {
+      background: #5a6fd6;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 16px;
+      margin-top: 20px;
+      flex-wrap: wrap;
+    }
+
+    .stat-card {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 16px 24px;
+      border-radius: 12px;
+      min-width: 160px;
+    }
+
+    .stat-card.warning {
+      background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    }
+
+    .stat-card.success {
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+    }
+
+    .stat-card.danger {
+      background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+    }
+
+    .stat-label {
+      font-size: 12px;
+      opacity: 0.9;
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 28px;
+      font-weight: bold;
+    }
+
+    .stat-unit {
+      font-size: 14px;
+      opacity: 0.8;
+    }
+
+    .heatmap-section {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
+    }
+
+    .section-title {
+      font-size: 18px;
+      color: #333;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid #f0f0f0;
+    }
+
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 16px;
+    }
+
+    .department-card {
+      border-radius: 12px;
+      padding: 16px;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      text-align: center;
+      color: white;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .department-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+    }
+
+    .department-card.low {
+      background: linear-gradient(135deg, #4CAF50, #8bc34a);
+    }
+
+    .department-card.medium {
+      background: linear-gradient(135deg, #FFC107, #ffeb3b);
+      color: #333;
+    }
+
+    .department-card.high {
+      background: linear-gradient(135deg, #FF9800, #ffb74d);
+    }
+
+    .department-card.critical {
+      background: linear-gradient(135deg, #F44336, #e57373);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.85; }
+    }
+
+    .dept-name {
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dept-pressure {
+      font-size: 32px;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+
+    .dept-level {
+      font-size: 12px;
+      opacity: 0.9;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .dept-details {
+      margin-top: 12px;
+      font-size: 11px;
+      opacity: 0.85;
+      line-height: 1.6;
+    }
+
+    .legend {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 24px;
+      flex-wrap: wrap;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #666;
+    }
+
+    .legend-color {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+    }
+
+    .legend-color.low { background: #4CAF50; }
+    .legend-color.medium { background: #FFC107; }
+    .legend-color.high { background: #FF9800; }
+    .legend-color.critical { background: #F44336; }
+
+    /* Modal styles */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal {
+      background: white;
+      border-radius: 16px;
+      max-width: 700px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    }
+
+    .modal-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid #eee;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      background: white;
+      border-radius: 16px 16px 0 0;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      color: #333;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 24px;
+      cursor: pointer;
+      color: #999;
+      transition: color 0.2s;
+    }
+
+    .modal-close:hover {
+      color: #333;
+    }
+
+    .modal-body {
+      padding: 24px;
+    }
+
+    .modal-section {
+      margin-bottom: 24px;
+    }
+
+    .modal-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .modal-section h3 {
+      font-size: 14px;
+      color: #666;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .pressure-gauge {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .gauge-circle {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: white;
+      font-weight: bold;
+    }
+
+    .gauge-circle.low { background: #4CAF50; }
+    .gauge-circle.medium { background: #FFC107; color: #333; }
+    .gauge-circle.high { background: #FF9800; }
+    .gauge-circle.critical { background: #F44336; }
+
+    .gauge-value {
+      font-size: 28px;
+    }
+
+    .gauge-label {
+      font-size: 11px;
+      opacity: 0.9;
+    }
+
+    .gauge-info {
+      flex: 1;
+    }
+
+    .gauge-info-item {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #f5f5f5;
+      font-size: 13px;
+    }
+
+    .gauge-info-item:last-child {
+      border-bottom: none;
+    }
+
+    .gauge-info-label {
+      color: #666;
+    }
+
+    .gauge-info-value {
+      font-weight: 600;
+      color: #333;
+    }
+
+    .chart-container {
+      position: relative;
+      height: 200px;
+    }
+
+    .sources-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .source-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .source-icon {
+      font-size: 20px;
+    }
+
+    .source-text {
+      flex: 1;
+      color: #333;
+    }
+
+    .source-severity {
+      font-weight: 600;
+      color: #F44336;
+    }
+
+    .recommendations-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .recommendation-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      background: #fff3e0;
+      border-radius: 8px;
+      font-size: 13px;
+      border-left: 3px solid #FF9800;
+    }
+
+    .recommendation-item.critical {
+      background: #ffebee;
+      border-left-color: #F44336;
+    }
+
+    .recommendation-icon {
+      font-size: 16px;
+    }
+
+    .recommendation-text {
+      flex: 1;
+      color: #333;
+      line-height: 1.5;
+    }
+
+    .loading {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(255, 255, 255, 0.95);
+      padding: 24px 32px;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      z-index: 2000;
+      text-align: center;
+    }
+
+    .loading.active {
+      display: block;
+    }
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid #f0f0f0;
+      border-top-color: #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error-message {
+      background: #ffebee;
+      color: #c62828;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .error-message.active {
+      display: block;
+    }
+
+    @media (max-width: 768px) {
+      .header h1 {
+        font-size: 20px;
+      }
+
+      .stats-row {
+        gap: 12px;
+      }
+
+      .stat-card {
+        min-width: 130px;
+        padding: 12px 16px;
+      }
+
+      .stat-value {
+        font-size: 22px;
+      }
+
+      .heatmap-grid {
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 12px;
+      }
+
+      .department-card {
+        padding: 12px;
+      }
+
+      .dept-pressure {
+        font-size: 24px;
+      }
+
+      .modal {
+        max-height: 95vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-top">
+        <h1>科室工作量晴雨表</h1>
+        <div class="header-info">
+          <span class="refresh-time" id="refreshTime">数据加载中...</span>
+          <button class="refresh-btn" onclick="loadData()">刷新数据</button>
+        </div>
+      </div>
+      <div class="stats-row" id="statsRow">
+        <!-- Stats will be inserted here -->
+      </div>
+    </header>
+
+    <!-- Heatmap Section -->
+    <section class="heatmap-section">
+      <h2 class="section-title">全院科室压力分布</h2>
+      <div class="error-message" id="errorMessage"></div>
+      <div class="heatmap-grid" id="heatmapGrid">
+        <!-- Department cards will be inserted here -->
+      </div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-color low"></div>
+          <span>正常 ( &lt; 0.4)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color medium"></div>
+          <span>轻度 (0.4 - 0.7)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color high"></div>
+          <span>高度 (0.7 - 1.0)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-color critical"></div>
+          <span>危急 ( &gt; 1.0)</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">科室详情</h2>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody">
+        <!-- Modal content will be inserted here -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Indicator -->
+  <div class="loading" id="loading">
+    <div class="loading-spinner"></div>
+    <div>数据加载中...</div>
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
